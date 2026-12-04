@@ -1,0 +1,34 @@
+# Top: IO column group sitting between the left and right half-arrays, as in
+# ASAP7 colgrp_x64x4b (array | iocolgrp | mirrored array). One group serves 4
+# bitline pairs per side -> pitch 4 x 0.27 um = 1.08 um = 40 fins, tiled with MX.
+name: iocolgrp
+netlist: iocolgrp.cdl
+instances:
+  - {name: MUXL, block: prech_ymux, array: {n: 4, axis: y}, pins: [DL, DLB, PCHB]}
+  - {name: MUXR, block: prech_ymux, array: {n: 4, axis: y}, pins: [DL, DLB, PCHB]}
+region: {height: 40}
+tiling: {axis: y, period: 40, mode: mirror}
+constraints:
+  # whole group is left/right symmetric about its centre line
+  - type: symmetry
+    name: lr
+    axis: vertical
+    axis_group: center
+    axis_at: center
+    pairs: [[MUXL, MUXR], [MP_ISOL, MP_ISOR], [MP_LL, MP_LR], [MN_WL, MN_WR], [MP_PDL, MP_PDR]]
+    self: [MN_TAIL, MP_EQS]
+  # sense-amp input pair: common centroid A B B A, on the same centre line
+  - type: common_centroid
+    name: latch_n
+    devices: [MN_LL, MN_LR]
+    pattern: ABBA
+    axis_group: center
+  # bitlines arrive from the arrays on the outside: MUXL on the left, unflipped
+  # (precharge on its outer edge); MUXR is its mirror image (implied by the pair)
+  - {type: order, axis: x, devices: [MUXL, MUXR]}
+  - {type: orient, devices: [MUXL], my: 0}
+  # stacking (bottom -> top): write driver, tail, latch N, latch P, isolation
+  - {type: order, axis: y, devices: [MN_WL, MN_TAIL]}
+  - {type: order, axis: y, devices: [MN_TAIL, MN_LL]}
+  - {type: order, axis: y, devices: [MN_LL, MP_LL]}
+  - {type: order, axis: y, devices: [MP_LL, MP_ISOL]}

@@ -1,0 +1,20 @@
+# Leaf: one bitline-pair slice. ASAP7 SRAM tiles bitline pairs on a 0.27 um pitch
+# (sramcol / array_x32x4 in asap7_sram_0p0), i.e. 10 fin pitches, alternating MX.
+name: prech_ymux
+netlist: prech_ymux.cdl
+region: {height: 10}                     # pitch-matched to one bitline pair
+tiling: {axis: y, period: 10, mode: mirror}
+pins:                                    # BL/BLB enter from the array on the left
+  BL:  [0, 7.5]
+  BLB: [0, 2.5]
+constraints:
+  # BL half above, BLB half below, mirrored about the slice centre (horizontal axis)
+  - type: symmetry
+    name: bl_blb
+    axis: horizontal
+    axis_at: center
+    pairs: [[MP_PBL, MP_PBLB], [MP_RBL, MP_RBLB], [MN_WBL, MN_WBLB]]
+    self: [MP_EQ]
+  # precharge sits on the array side, then the read mux, then the write mux
+  - {type: order, axis: x, devices: [MP_PBL, MP_RBL]}
+  - {type: order, axis: x, devices: [MP_RBL, MN_WBL]}

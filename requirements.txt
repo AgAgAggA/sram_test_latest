@@ -1,0 +1,6 @@
+ortools>=9.10
+pyyaml
+numpy
+matplotlib
+gdstk
+pytest

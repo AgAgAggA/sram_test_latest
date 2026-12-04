@@ -1,0 +1,49 @@
+# ASAP7 abstraction for transistor-level legalization.
+# Every number below is derived from asap7_drm_201207a.pdf (ASAP7 PDK r1p7).
+# Grid units:  x = 1 CPP (contacted poly pitch), y = 1 fin pitch.
+name: asap7
+dbu_nm: 1
+
+grid:
+  cpp_nm: 54          # GATE.S.1  exact horizontal GATE pitch == 54
+  fin_pitch_nm: 27    # FIN.S.1   exact vertical FIN pitch == 27
+
+device:
+  gate_w_nm: 20         # GATE.W.1
+  active_ext_nm: 25     # GATE.ACTIVE.EX.2  active past gate >= 25
+  # active vertical width is an integer multiple of 27 (ACTIVE.W.2)  ->  height = nfin rows
+
+spacing:
+  # Horizontal gap, in *empty gate slots* between the last gate of A and first gate of B.
+  #   merged diffusion (same type, same nfin, same row, shared S/D net): 0
+  #   different-net actives: ACTIVE.S.2A >= 92nm. Active edge sits 10+25=35nm from gate centre,
+  #     so gate-to-gate >= 92+70 = 162 = 3 CPP  ->  2 dummy gates (double diffusion break).
+  #   N active <-> P active: 27 (ACTIVE.WELL.S.4) + 27 (ACTIVE.WELL.EN.1) = 54nm
+  #     -> gate-to-gate >= 54+70 = 124 -> 3 CPP -> 2 dummy gates.
+  x_merged: 0
+  x_same_type: 2
+  x_diff_type: 2
+  # Vertical gap, in empty fin rows.
+  #   same type: ACTIVE.S.1 >= 27 -> 1 row
+  #   N <-> P:   ACTIVE.WELL.S.4 (27) + ACTIVE.WELL.EN.1 (27) -> 2 rows
+  y_same_type: 1
+  y_diff_type: 2
+
+# Halo added around a legalized block when it is reused as a macro one level up.
+# Two abutting macros then get 2 dummy gates / 2 rows between their devices.
+macro_halo: {x: 1, y: 1}
+
+gds_layers:       # Table 2.1.1 / 2.4.1
+  WELL: [1, 0]
+  FIN: [2, 0]
+  GATE: [7, 0]
+  ACTIVE: [11, 0]
+  NSELECT: [12, 0]
+  PSELECT: [13, 0]
+  BOUNDARY: [100, 0]
+
+# Known simplifications (checked rules are listed above; these are NOT yet modelled):
+#  - GCUT spacing when vertically stacked devices in one CPP column have different gate nets
+#  - WELL.S.1 (108nm vertical well-to-well) when two P devices sandwich an N device
+#  - ACTIVE.LUP.1 tap distance (latch-up); taps are expected from the tiling cell
+#  - same-net 1-dummy break (ACTIVE.S.2B 38nm) - we always use the 2-dummy break

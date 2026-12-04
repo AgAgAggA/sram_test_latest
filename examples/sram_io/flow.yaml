@@ -1,0 +1,2 @@
+tech: ../../tech/asap7.yaml
+blocks: [prech_ymux.yaml, iocolgrp.yaml]   # bottom-up

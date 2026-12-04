@@ -1,0 +1,20 @@
+* IO column group core: latch sense amplifier + write driver + data-line precharge.
+* DL/DLB come from the column muxes on both sides.
+.SUBCKT iocolgrp DL DLB SAE PCHB WD WDB VDD VSS
+* isolation (off while sensing)
+MP_ISOL SL  SAE  DL  VDD pmos_rvt w=54n  l=20n nfin=2
+MP_ISOR SR  SAE  DLB VDD pmos_rvt w=54n  l=20n nfin=2
+* cross-coupled latch
+MP_LL   SL  SR   VDD VDD pmos_rvt w=54n  l=20n nfin=2
+MP_LR   SR  SL   VDD VDD pmos_rvt w=54n  l=20n nfin=2
+MN_LL   SL  SR   NT  VSS nmos_rvt w=108n l=20n nfin=2 nf=2
+MN_LR   SR  SL   NT  VSS nmos_rvt w=108n l=20n nfin=2 nf=2
+MN_TAIL NT  SAE  VSS VSS nmos_rvt w=162n l=20n nfin=3 nf=2
+MP_EQS  SL  PCHB SR  VDD pmos_rvt w=54n  l=20n nfin=1 nf=2
+* write driver
+MN_WL   DL  WDB  VSS VSS nmos_rvt w=108n l=20n nfin=4
+MN_WR   DLB WD   VSS VSS nmos_rvt w=108n l=20n nfin=4
+* data-line precharge
+MP_PDL  DL  PCHB VDD VDD pmos_rvt w=27n  l=20n nfin=1
+MP_PDR  DLB PCHB VDD VDD pmos_rvt w=27n  l=20n nfin=1
+.ENDS

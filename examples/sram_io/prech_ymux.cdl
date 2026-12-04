@@ -1,0 +1,11 @@
+* Precharge + equalize + 4:1 column-mux slice for ONE bitline pair (BL/BLB).
+* Textbook topology; device sizes chosen for ASAP7 (nfin = fins, nf = fingers).
+.SUBCKT prech_ymux BL BLB DL DLB PCHB YRB YW VDD VSS
+MP_PBL  BL  PCHB VDD VDD pmos_rvt w=27n  l=20n nfin=1
+MP_PBLB BLB PCHB VDD VDD pmos_rvt w=27n  l=20n nfin=1
+MP_EQ   BL  PCHB BLB VDD pmos_rvt w=54n  l=20n nfin=2
+MP_RBL  DL  YRB  BL  VDD pmos_rvt w=27n  l=20n nfin=1
+MP_RBLB DLB YRB  BLB VDD pmos_rvt w=27n  l=20n nfin=1
+MN_WBL  BL  YW   DL  VSS nmos_rvt w=27n  l=20n nfin=1
+MN_WBLB BLB YW   DLB VSS nmos_rvt w=27n  l=20n nfin=1
+.ENDS
