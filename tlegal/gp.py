@@ -50,21 +50,34 @@ def quadratic_gp(tech: Tech, blk: Block, anchor: float = 1e-3) -> dict[str, tupl
     for i in range(N):  # weak pull to the centre keeps the system non-singular
         L[i, i] += anchor; bx[i] += anchor * W / 2; by[i] += anchor * H / 2
     X, Y = np.linalg.solve(L, bx), np.linalg.solve(L, by)
-    # rank-based spreading: keep the relative order, fill the region
+    # 2-D spreading by recursive area bisection (keeps relative order, uniform density).
     m = margin_for_tiling(tech, blk.tiling) if blk.tiling else 0
-
-    def spread(v, size, lo, hi):
-        order = np.argsort(v, kind="stable")
-        tot = sum(size[i] for i in order) or 1
-        out = np.zeros(N)
-        acc = 0.0
-        for i in order:
-            out[i] = lo + (hi - lo) * (acc + size[i] / 2) / tot - size[i] / 2
-            acc += size[i]
-        return out
-
     ws = [blk.devices[n].w for n in names]
     hs = [blk.devices[n].h for n in names]
-    sx = spread(X, ws, 0, W)
-    sy = spread(Y, hs, m, H - m)
-    return {n: (float(sx[i]), float(sy[i])) for n, i in idx.items()}
+    area = [(ws[i] + tech.x_max_gap) * (hs[i] + tech.y_same_type) for i in range(N)]
+    out = {}
+
+    def bisect(ids, x0, y0, x1, y1):
+        if len(ids) == 1:
+            i = ids[0]
+            out[names[i]] = ((x0 + x1) / 2 - ws[i] / 2, (y0 + y1) / 2 - hs[i] / 2)
+            return
+        horiz = 2 * (x1 - x0) >= (y1 - y0)  # 1 CPP = 2 fin pitches
+        ids = sorted(ids, key=lambda i: ((X[i] if horiz else Y[i]), i))
+        tot, acc, k = sum(area[i] for i in ids), 0.0, 0
+        while k < len(ids) - 1 and acc + area[ids[k]] / 2 < tot / 2:
+            acc += area[ids[k]]
+            k += 1
+        k = max(1, k)
+        f = sum(area[i] for i in ids[:k]) / tot
+        if horiz:
+            xm = x0 + (x1 - x0) * f
+            bisect(ids[:k], x0, y0, xm, y1)
+            bisect(ids[k:], xm, y0, x1, y1)
+        else:
+            ym = y0 + (y1 - y0) * f
+            bisect(ids[:k], x0, y0, x1, ym)
+            bisect(ids[k:], x0, ym, x1, y1)
+
+    bisect(list(range(N)), 0, m, W, H - m)
+    return out

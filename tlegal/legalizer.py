@@ -37,6 +37,7 @@ class Options:
     w_hpwl: int = 2
     w_area: int = 4
     w_share: int = 12
+    allow_merge: bool = True  # False: objects never share diffusion (pre-merged strips)
     verbose: bool = False
 
 
@@ -153,13 +154,14 @@ class _Builder:
 
         # 1) direct merges (immediate neighbours sharing a diffusion)
         for i, j in itertools.permutations(names, 2):
-            self._merge_lit(devs[i], devs[j])
+            if self.o.allow_merge:
+                self._merge_lit(devs[i], devs[j])
         # 2) chain(i, j): i and j lie on one continuous diffusion strip, i left of j.
         #    Justified by a direct merge or by chain(i,k) & chain(k,j); the span x_j - x_i
         #    strictly shrinks along any justification, so it cannot be circular.
         self.chain = {}
         for i, j in itertools.permutations(names, 2):
-            if eligible(devs[i], devs[j]):
+            if self.o.allow_merge and eligible(devs[i], devs[j]):
                 c = m.NewBoolVar(f"chain[{i}|{j}]")
                 m.Add(self.y[j] == self.y[i]).OnlyEnforceIf(c)
                 m.Add(self.x[j] >= self.x[i] + devs[i].w).OnlyEnforceIf(c)

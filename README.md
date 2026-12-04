@@ -81,7 +81,45 @@ Pitch 掃描（leaf）：10 fin → 5 CPP，8 → 5，6 → 8，4 → 無解（c
 > 寬度不能直接和 ASAP7 的 `iocolgrp_sram_6t122_v2`（2.078 µm）比：我們只擺 FEOL device，
 > 還沒有 routing、MOL、tap、GCUT，電路也是自己寫的教科書拓樸。
 
-## 5. 尚未處理（下一步）
+## 5. 大型 flat netlist（約 400 個 device、不重複）
+
+精確模型是 O(n²) 個析取 + O(n³) 的 chain，實測 n=100 在 60 秒內就找不到像樣的解。
+大型 block 改走「先用圖論化簡，再固定拓樸，最後局部精確」：
+
+| 步驟 | 檔案 | 作法 | 依據 |
+|---|---|---|---|
+| 約束推論 | `patterns.py` | netlist → device/net 二分圖；VF2 子圖同構找 primitive（cross-coupled pair、diff pair、current mirror…）；由 seed pair 定義 net 對合 σ，沿 σ 傳播出整組對稱 pair 與 self-symmetric device | SubGemini (Ohlrich+ DAC'93)、VF2 (Cordella+ TPAMI'04)、ALIGN (Kunal+ DAC'19)、Charbon+ ICCAD'93、S3DET (Liu+ ASP-DAC'20) |
+| 化簡 | `stacks.py` | diffusion graph（net = 頂點、電晶體 = 邊）上的 trail = 一條共用 diffusion 的 strip；對稱群只在半邊建 trail 再鏡像 | Uehara & vanCleemput (IEEE TC'81)、Malavasi & Pandini (TCAD'95)、Basaran & Rutenbar (DAC'96) |
+| 高密度起始解 | `pack.py` | 每個對稱群用精確模型解成 symmetry island；island 與其餘物件做 skyline / bottom-left 排列 | Lin, Chang, Lin (TCAD'09) |
+| 固定拓樸求解 | `scalable.py` | 每對物件只留 H 或 V 一種關係 → 差分約束（constraint graph）+ 對稱線性等式，沒有析取；pitch 不合時沿 y 方向 critical path 把 V 翻成 H | Liao & Wong (TCAD'83)、sequence pair (Murata+ TCAD'96; Balasa & Lampaert TCAD'00)、Xu+ (ISPD'19) / MAGICAL (ICCAD'19) |
+| 局部精修 | `scalable.py` | LNS：每次釋放約 24 個物件之間的關係（完整析取），其餘固定，全域重解；60% 的視窗取自決定寬度的 critical chain | Shaw (CP'98) |
+
+YAML 加 `auto_constraints: {axis: vertical}` 即可用推論取代手寫對稱（見 `examples/sram_io/prech_ymux_auto.yaml`）。
+對 `iocolgrp.cdl`，推論結果與手寫的 5 組 pair + 2 個 self-symmetric 完全一致。
+
+### 實驗（合成 netlist：398 device、40% 在對稱 pair、每群 2–6 對、pitch 固定 97 fin，8 核）
+
+Utilization = Σ(每個物件含必要間距的面積 (w+2)(h+1)) / (W·H)。
+ASAP7 的 DDB 讓單指 device 的 active 只佔自身 footprint 約 1/4，所以 **active 密度**不可能到 85%，這裡的 85% 指 utilization。
+
+| 流程 | 首個合法解 | 最終寬度 | Utilization | HPWL | 違規 |
+|---|---|---|---|---|---|
+| flat 精確模型（n=100, 60s）| 60s | 328 CPP（無實用價值）| — | — | 0 |
+| GP 拓樸 + LNS（120s）| 2.8s | 125 CPP | 約 38% | 273 µm | 0 |
+| GP 拓樸 + LNS（300s）| 4.7s | 103 CPP | 約 46% | 223 µm | 0 |
+| **island + skyline + LNS（120s）** | **約 4s** | **56 CPP** | **85%** | 365 µm | 0 |
+
+```bash
+python3 bench/scale_scalable.py 120 398 --pack     # 高密度流程
+python3 bench/scale_scalable.py 120 398            # GP 拓樸流程
+python3 bench/scale_flat.py 50 100                 # 精確模型的極限
+```
+
+已知限制：scalable 流程目前只支援 MOS + `symmetry`（垂直軸）/`match`/`mirror`/`orient`；
+85% 是靠「island 先排」換來的，HPWL 比鬆的解高約 45%；合成 netlist 的連線是隨機的，
+diffusion 共用機會（22 處）遠低於真實電路；85% 以上尚未達成。
+
+## 6. 尚未處理（下一步）
 
 1. **Routing**：格點 A*（M1–M3 EUV 單向、36nm pitch），對稱 net 鏡像繞線、DL/DLB 等長。
 2. **漏掉的 DRM 規則**：GCUT（同一 poly column 上下不同 gate net）、WELL.S.1、ACTIVE.LUP.1 tap 距離、同 net 1-dummy break。

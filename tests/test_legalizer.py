@@ -155,3 +155,93 @@ MB Y H N VSS nmos nfin=2
     assert _cc_fully_mergeable(units)
     b.s = "OTHER"  # no common source -> cannot abut
     assert not _cc_fully_mergeable([c.copy(a), c.copy(b), c.copy(b), c.copy(a)])
+
+
+# ------------------------------------------------- pattern matching / scalable flow
+def _devs(name):
+    return {d.name: d for d in parse_cdl((EX / f"{name}.cdl").read_text())[2]}
+
+
+def test_patterns_recover_handwritten_symmetry():
+    from tlegal.patterns import infer_constraints
+    cons, rep = infer_constraints(_devs("iocolgrp"))
+    (sym,) = [c for c in cons if c.type == "symmetry"]
+    got = {frozenset(p) for p in sym.data["pairs"]}
+    want = [("MN_LL", "MN_LR"), ("MP_LL", "MP_LR"), ("MP_ISOL", "MP_ISOR"), ("MN_WL", "MN_WR"), ("MP_PDL", "MP_PDR")]
+    assert got == {frozenset(p) for p in want}
+    assert set(sym.data["self"]) == {"MN_TAIL", "MP_EQS"}
+    assert rep["unconstrained"] == [] and rep["ambiguous"] == []
+    assert ("SL", "SR") in rep["groups"][0]["net_pairs"]
+
+
+def test_auto_constraints_leaf_matches_handwritten(flow):
+    b = load_block(EX / "prech_ymux_auto.yaml", TECH)
+    b.gp = quadratic_gp(TECH, b)
+    pl = legalize(TECH, b, OPT)
+    assert check(TECH, pl) == []
+    assert (pl.width, pl.height) == (flow["prech_ymux"].width, flow["prech_ymux"].height)
+
+
+def test_strips_are_mirror_images():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from bench.synth import make
+    from tlegal.stacks import Strip, reduce_block
+    b = make(120, seed=3)
+    b.gp = quadratic_gp(TECH, b)
+    rb, st = reduce_block(b)
+    assert st["objects"] < st["devices"]
+    for c in rb.constraints:
+        for a, bb in c.data.get("pairs", []):
+            sa, sb = rb.devices[a], rb.devices[bb]
+            if isinstance(sa, Strip):
+                assert [o for _, o in sa.members] == [o for _, o in sb.members] and sa.w == sb.w
+
+
+def test_scalable_flow_is_legal_on_150_devices():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from bench.synth import make
+    from tlegal.scalable import ScalableOptions, legalize_scalable
+    from tlegal.stacks import expand, reduce_block
+    b = make(150, seed=1)
+    b.height = 60
+    b.gp = quadratic_gp(TECH, b)
+    rb, _ = reduce_block(b)
+    rpl, st = legalize_scalable(TECH, rb, ScalableOptions(time_limit_s=12))
+    pl = expand(b, rpl)
+    assert check(TECH, pl) == []          # independent checker, device level
+    assert pl.height == 60 and st["first_s"] < 10
+
+
+def test_scalable_reports_unfittable_chain():
+    from tlegal.model import Block, Constraint, Device
+    from tlegal.scalable import legalize_scalable
+    # three self-symmetric devices on one axis must stack: 3*4 fins + gaps > pitch 10
+    devs = {f"M{i}": Device(f"M{i}", "n", 2, 4, d=f"a{i}", g=f"g{i}", s="t", nf=2, nfin=4) for i in range(3)}
+    b = Block("t", devs, [Constraint("symmetry", "s", {"axis": "vertical", "self": list(devs)})], None, 10)
+    b.gp = {n: (0, 0) for n in devs}
+    with pytest.raises(Infeasible) as e:
+        legalize_scalable(TECH, b)
+    assert "vertical chain" in e.value.core[0]
+
+
+def test_dense_pack_flow_is_legal_and_dense():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from bench.synth import make
+    from tlegal.pack import build_islands, pack_best
+    from tlegal.scalable import ScalableOptions, legalize_scalable
+    from tlegal.stacks import expand, reduce_block
+    b = make(150, seed=1)
+    b.height = 60
+    b.gp = quadratic_gp(TECH, b)
+    rb, _ = reduce_block(b)
+    init = pack_best(TECH, rb, build_islands(TECH, rb))
+    rpl, _ = legalize_scalable(TECH, rb, ScalableOptions(time_limit_s=10),
+                               Options(w_hpwl=1, w_disp=0, w_area=50), init=init)
+    pl = expand(b, rpl)
+    assert check(TECH, pl) == []
+    assert pl.width <= init["W"]          # compaction + LNS never lose the legal start
+    foot = sum((o.w + 2) * (o.h + 1) for o in rb.devices.values())
+    assert foot / (pl.width * pl.height) >= 0.75

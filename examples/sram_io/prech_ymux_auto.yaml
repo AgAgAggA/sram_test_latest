@@ -1,0 +1,11 @@
+# Same leaf as prech_ymux.yaml, but the BL/BLB symmetry is inferred by pattern
+# matching instead of being written by hand. Only the design intent remains.
+name: prech_ymux_auto
+netlist: prech_ymux.cdl
+region: {height: 10}
+tiling: {axis: y, period: 10, mode: mirror}
+pins: {BL: [0, 7.5], BLB: [0, 2.5]}
+auto_constraints: {axis: horizontal, axis_at: center}
+constraints:
+  - {type: order, axis: x, devices: [MP_PBL, MP_RBL]}
+  - {type: order, axis: x, devices: [MP_RBL, MN_WBL]}

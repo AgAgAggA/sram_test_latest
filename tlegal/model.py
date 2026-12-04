@@ -191,6 +191,7 @@ class Block:
     pins: dict[str, tuple[float, float]] = field(default_factory=dict)  # fixed IO pin locations
     ignore_nets: set[str] = field(default_factory=lambda: set(SUPPLY_NETS))
     weights: dict = field(default_factory=dict)
+    inference: dict = field(default_factory=dict)  # report of patterns.infer_constraints
 
 
 @dataclass
@@ -289,6 +290,15 @@ def load_block(path, tech: Tech, sub_results: dict[str, Placement] | None = None
     )
     if "ignore_nets" in spec:
         blk.ignore_nets = set(spec["ignore_nets"])
+    if "auto_constraints" in spec:  # infer symmetry / matching by pattern matching
+        from .patterns import infer_constraints
+        ac = spec["auto_constraints"] or {}
+        taken = {d for c in blk.constraints if c.type in ("symmetry", "match", "common_centroid")
+                 for d in c.devices()}
+        inferred, blk.inference = infer_constraints(blk.devices, ac.get("axis", "vertical"), skip=taken)
+        for c in inferred:
+            c.data.update({k: v for k, v in ac.items() if k in ("axis_at", "axis_group")} if c.type == "symmetry" else {})
+        blk.constraints += inferred
     expand_common_centroid(blk)
     validate(blk)
     return blk
